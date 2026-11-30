@@ -1,79 +1,55 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:get_it/get_it.dart';
 import 'package:pizza_app/core/database/app_database.dart';
 import 'package:pizza_app/core/navigation/app_router.dart';
-import 'package:pizza_app/features/cart/data/repositories/drift_cart_depository.dart';
-import 'package:pizza_app/features/cart/data/repositories/inmemory_cart_repository.dart';
-import 'package:pizza_app/features/menu/data/repositories/categories/categories_repository_interface.dart';
-import 'package:pizza_app/features/menu/data/repositories/categories/firestore_categories_repository.dart';
-import 'package:pizza_app/features/menu/data/repositories/categories/inmemory_categories_repository.dart';
-import 'package:pizza_app/features/menu/data/repositories/products/firestore_products_repository.dart';
-import 'package:pizza_app/features/menu/data/repositories/products/inmemory_products_repository.dart';
-import 'package:pizza_app/features/menu/data/repositories/products/products_repository_interface.dart';
-import 'package:pizza_app/features/menu/data/repositories/stories/firestore_stories_repository.dart';
-import 'package:pizza_app/features/menu/data/repositories/stories/inmemory_stories_repository.dart';
-import 'package:pizza_app/features/menu/data/repositories/stories/stories_repository_interface.dart';
-import 'package:pizza_app/features/product_details/bloc/product_details_cubit.dart';
-import 'package:pizza_app/features/product_details/data/repository/product_details/firestore_product_details_repository.dart';
-import 'package:pizza_app/features/product_details/data/repository/product_details/inmemory_product_details_repository.dart';
-import 'package:pizza_app/features/product_details/data/repository/product_details/product_details_repository_interface.dart';
+import 'package:pizza_app/core/theme/theme_cubit.dart';
+import 'package:pizza_app/features/cart/service_locator.dart';
+import 'package:pizza_app/features/delivery/register_services.dart';
+import 'package:pizza_app/features/menu/register_services.dart';
+import 'package:pizza_app/features/order/register_services.dart';
+import 'package:pizza_app/features/product_details/register_services.dart';
+import 'package:pizza_app/features/profile/register_services.dart';
 import 'package:pizza_app/shared/auth/bloc/auth_cubit.dart';
-
-import 'package:pizza_app/features/cart/bloc/cart_bloc.dart';
-import 'package:pizza_app/features/cart/data/repositories/cart_repository_interface.dart';
-import 'package:pizza_app/features/menu/bloc/menu_bloc.dart';
+import 'package:pizza_app/shared/auth/current_user_store.dart';
+import 'package:pizza_app/shared/auth/register_services.dart';
+import 'package:pizza_app/shared/service/analytics_service.dart';
+import 'package:pizza_app/shared/service/battery_service.dart';
+import 'package:pizza_app/shared/service/permission_handler.dart';
+import 'package:pizza_app/shared/service/push_notifications_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 final sl = GetIt.instance;
 
 Future<void> initLocator(String environment) async {
-  sl.registerLazySingleton<AuthCubit>(() => AuthCubit());
-  sl.registerLazySingleton<CartCubit>(() => CartCubit(sl<ICartRepository>()));
+  final isDev = environment == 'dev';
+  final prefs = await SharedPreferences.getInstance();
 
-  sl.registerFactory<ProductDetailsCubit>(
-    () => ProductDetailsCubit(sl<IProductDetailsRepository>()),
-  );
-  sl.registerFactory<MenuBloc>(
-    () => MenuBloc(
-      products: sl<IProductsRepository>(),
-      categories: sl<ICategoriesRepository>(),
-      stories: sl<IStoriesRepository>(),
-    ),
-  );
+  sl.registerSingleton<ThemeCubit>(ThemeCubit(prefs));
+  sl.registerSingleton<CurrentUserStore>(CurrentUserStore());
+  sl.registerSingleton<PermissionHandler>(PermissionHandler());
+  sl.registerSingleton<BatteryService>(BatteryService());
+
+  sl.registerLazySingleton<AnalyticsService>(() => AnalyticsService());
 
   sl.registerLazySingleton<AppRouter>(() => AppRouter(sl<AuthCubit>()));
 
-  // --- Flavors ---
-  if (environment == 'dev') {
-    // DEV env: use in-memory impls
-    sl.registerLazySingleton<IProductsRepository>(
-      () => InmemoryProductsRepository(),
-    );
-    sl.registerLazySingleton<ICategoriesRepository>(
-      () => InmemoryCategoriesRepository(),
-    );
-    sl.registerLazySingleton<IStoriesRepository>(
-      () => InmemoryStoriesRepository(),
-    );
-    sl.registerLazySingleton<IProductDetailsRepository>(
-      () => InmemoryProductDetailsRepository(),
-    );
-    sl.registerLazySingleton<ICartRepository>(() => InmemoryCartRepository());
-  } else {
-    sl.registerLazySingleton<AppDatabase>(() => AppDatabase());
+  if (!isDev) _registerExternalServices();
 
-    sl.registerLazySingleton<IProductsRepository>(
-      () => FirestoreProductsRepository(),
-    );
-    sl.registerLazySingleton<ICategoriesRepository>(
-      () => FirestoreCategoriesRepository(),
-    );
-    sl.registerLazySingleton<IStoriesRepository>(
-      () => FirestoreStoriesRepository(),
-    );
-    sl.registerLazySingleton<IProductDetailsRepository>(
-      () => FirestoreProductDetailsRepository(),
-    );
-    sl.registerLazySingleton<ICartRepository>(
-      () => DriftCartRepository(sl<AppDatabase>()),
-    );
-  }
+  registerAuth();
+  registerProfile();
+  registerMenu(isDev);
+  registerProductDetails(isDev);
+  registerCart(isDev);
+  registerDelivery();
+  registerOrder();
+}
+
+void _registerExternalServices() {
+  sl.registerLazySingleton<FirebaseAuth>(() => FirebaseAuth.instance);
+  sl.registerLazySingleton<SupabaseClient>(() => Supabase.instance.client);
+  sl.registerLazySingleton<AppDatabase>(() => AppDatabase());
+  sl.registerLazySingleton<PushNotificationService>(
+    () => PushNotificationService(),
+  );
 }

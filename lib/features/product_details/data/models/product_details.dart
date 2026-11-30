@@ -3,6 +3,7 @@ import 'package:pizza_app/features/product_details/data/models/dough.dart';
 import 'package:pizza_app/features/product_details/data/models/ingredient.dart';
 import 'package:pizza_app/features/product_details/data/models/product_size.dart';
 import 'package:pizza_app/features/product_details/data/models/topping.dart';
+import 'package:pizza_app/features/product_details/data/models/category.dart';
 
 class ProductDetails {
   ProductDetails({
@@ -14,8 +15,10 @@ class ProductDetails {
     required this.defaultSizeId,
     required this.doughs,
     required this.defaultDoughId,
+    required this.categoryId,
     required this.toppings,
     required this.ingredients,
+    this.category,
   }) {
     for (final topping in toppings) {
       mapToppingsById[topping.id] = topping;
@@ -30,12 +33,15 @@ class ProductDetails {
   final String name;
   final String description;
   final String imageAsset;
+  final String categoryId;
   final List<ProductSize> sizes;
   final String defaultSizeId;
   final List<Dough> doughs;
   final String defaultDoughId;
   final List<Topping> toppings;
   final List<Ingredient> ingredients;
+
+  final Category? category;
 
   final Map<String, Topping> mapToppingsById = {};
   final Map<String, Ingredient> mapIngredientById = {};
@@ -54,37 +60,52 @@ class ProductDetails {
   }
 
   factory ProductDetails.fromMap(Map<String, dynamic> map) {
-    List<T> parseList<T>(
+    List<T> parseNestedList<T>(
       dynamic rawList,
+      String relationName,
       T Function(Map<String, dynamic>) fromMap,
     ) {
       if (rawList is! List) return const [];
       return rawList
-          .whereType()
-          .map((item) => fromMap(Map<String, dynamic>.from(item)))
+          .where((e) => e is Map && e[relationName] != null)
+          .map((e) => fromMap(Map<String, dynamic>.from(e[relationName])))
           .toList();
     }
 
-    final sizes = parseList(map['sizes'], ProductSize.fromMap);
-    final doughs = parseList(map['doughs'], Dough.fromMap);
-    final toppings = parseList(map['toppings'], Topping.fromMap);
-    final ingredients = parseList(map['ingredients'], Ingredient.fromMap);
+    final sizes = parseNestedList(
+      map['sizes'],
+      'product_size',
+      ProductSize.fromMap,
+    );
+    final toppings = parseNestedList(
+      map['toppings'],
+      'toppings',
+      Topping.fromMap,
+    );
+    final ingredients = parseNestedList(
+      map['ingredients'],
+      'ingredient',
+      Ingredient.fromMap,
+    );
+    final doughs = parseNestedList(map['doughs'], 'dough', Dough.fromMap);
+    print(doughs.first.nameKey);
+    final category = Category.fromMap(map['category']);
 
     return ProductDetails(
       id: map['id']?.toString() ?? '',
       name: map['name']?.toString() ?? '',
       description: map['description']?.toString() ?? '',
-      imageAsset: map['imageAsset']?.toString() ?? '',
+      imageAsset: map['image_asset']?.toString() ?? '',
       sizes: sizes,
       defaultSizeId:
-          map['defaultSizeId']?.toString() ??
+          map['default_size']?['id']?.toString() ??
           (sizes.isNotEmpty ? sizes.first.id : ''),
       doughs: doughs,
-      defaultDoughId:
-          map['defaultDoughId']?.toString() ??
-          (doughs.isNotEmpty ? doughs.first.id : ''),
+      defaultDoughId: '',
       toppings: toppings,
       ingredients: ingredients,
+      category: category,
+      categoryId: category.id,
     );
   }
 
